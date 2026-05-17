@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hostel Allocation Tool</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <h1>Chennai Institute of Technology - Hostel Allocation Tool</h1>
+    <p class="sub">(For Management/office purpose)</p>
+
+    <!-- Hostel Details Card -->
+    <div class="card">
+      <h3>1) Hostel details</h3>
+      <div class="hostel-input-row">
+        <label for="hostelCount">No. of hostels ready to be occupied</label>
+        <input type="number" id="hostelCount" min="1" max="999" placeholder="000" />
+        <button class="btn secondary" id="genHostelsBtn" type="button">Generate fields</button>
+      </div>
+
+      <!-- Hostels container -->
+      <div id="hostelsWrap" style="display: grid; gap: 16px;"></div>
+
+      <p class="hint">Each hostel → enter name + number of types of rooms → generate room fields below the hostel name.</p>
+    </div>
+
+    <!-- Student Details Card -->
+    <div class="card">
+      <h3>2) Students details</h3>
+      <label>Upload Student Excel File (.xlsx)</label>
+      <input type="file" id="studentFile" accept=".xlsx" />
+
+      <div class="controls" style="margin-top:12px;">
+        <button class="btn" id="allocateBtn" type="button">Allocate & Print Result</button>
+        <button class="btn Clear" id="clearBtn" type="button">Clear</button>
+      </div>
+      <p class="hint">Allocation order is random. Students from different years will never share a room.</p>
+    </div>
+  </div>
+
+  <!-- Results Card -->
+  <div class="card" style="margin-top:16px;">
+    <table id="resultsTable">
+      <caption id="status"></caption>
+      <thead>
+        <tr>
+          <th>Hostel Name</th>
+          <th>Roll No</th>
+          <th>Student Name</th>
+          <th>Room Type</th>
+          <th>Room Number</th>
+          <th>Cot Number</th>
+          <th>Year</th>
+        </tr>
+      </thead>
+      <tbody id="resultsTbody"></tbody>
+    </table>
+  </div>
+
+  <!-- Unallocated Students Card -->
+  <div class="card unallocated-card" id="unallocatedSection" style="margin-top:16px; display:none;"></div>
+
+  <div class="footer">Made by solo creator</div>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
