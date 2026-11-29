@@ -51,7 +51,7 @@ Example:
 | 1054 | GOVARTHANI T S | 2 |
 | 1055 | JAYASRI C | 3 |
 
-[`MOCK_DATA.xlsx`](MOCK_DATA.xlsx) is a sample file with 350 mock students that you can use to try the tool.
+[`MOCK_DATA.xlsx`](MOCK_DATA.xlsx) is a sample file with 71 mock students that you can use to try the tool.
 
 ## How allocation works
 
