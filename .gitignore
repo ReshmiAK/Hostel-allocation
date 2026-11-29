@@ -1,0 +1,20 @@
+# Credentials and secrets
+credentials*.json
+service-account*.json
+*.pem
+*.key
+.env
+.env.*
+
+# Real student data (keep only the mock sample)
+*.xlsx
+*.xls
+*.csv
+!MOCK_DATA.xlsx
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+node_modules/
