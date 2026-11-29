@@ -2,6 +2,24 @@
 
 A browser-based tool for hostel offices to allocate students to rooms and cots from an Excel sheet. Everything runs locally in the browser: no server, no database, and no student data is uploaded anywhere.
 
+**Live demo:** https://hostel-allocation-c4w3.onrender.com (also at https://reshmiak.github.io/Hostel-allocation/)
+
+## Screenshots
+
+**1. Hostel setup and Excel upload**
+
+![Hostel setup and Excel upload](screenshots/01-setup.png)
+
+**2. Allocation results, colour-coded by year**
+
+![Allocation results](screenshots/02-allocation-results.png)
+
+**3. Mixed rooms and unallocated students**
+
+![Mixed rooms and unallocated students](screenshots/03-mixed-rooms-and-unallocated.png)
+
+The screenshots use the fictional students in `MOCK_DATA.xlsx`.
+
 ## Features
 
 - Define any number of hostels, each with one or more room types (number of rooms and persons per room).
@@ -21,9 +39,9 @@ No installation or build step is needed.
 
 1. Clone the repo, or download it as a ZIP:
    ```bash
-   git clone https://github.com/ReshmiAK/Hostel-allocation-.git
+   git clone https://github.com/ReshmiAK/Hostel-allocation.git
    ```
-2. Open `index.html` in a modern browser (Chrome, Edge, Firefox).
+2. Open `index.html` in a modern browser (Chrome, Edge, Firefox), or just use the live demo above.
 3. An internet connection is needed on first load, because the [SheetJS](https://sheetjs.com/) library is loaded from a CDN to read Excel files.
 
 ## How to use
@@ -56,7 +74,7 @@ Example:
 | 1054 | GOVARTHANI T S | 2 |
 | 1055 | JAYASRI C | 3 |
 
-[`MOCK_DATA.xlsx`](MOCK_DATA.xlsx) is a sample file with 71 mock students that you can use to try the tool.
+[`MOCK_DATA.xlsx`](MOCK_DATA.xlsx) is a sample file with 71 fictional students that you can use to try the tool.
 
 ## How allocation works
 
