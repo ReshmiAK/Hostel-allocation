@@ -31,13 +31,28 @@
       <h3>2) Students details</h3>
       <label>Upload Student Excel File (.xlsx)</label>
       <input type="file" id="studentFile" accept=".xlsx" />
+      <div id="fileMsg" class="msg" style="display:none;"></div>
+
+      <label class="check">
+        <input type="checkbox" id="fillGaps" />
+        If capacity is short, fill empty cots with students of other years (those rooms are marked "mixed")
+      </label>
 
       <div class="controls" style="margin-top:12px;">
-        <button class="btn" id="allocateBtn" type="button">Allocate & Print Result</button>
+        <button class="btn" id="allocateBtn" type="button">Allocate</button>
+        <button class="btn secondary-dark" id="printBtn" type="button" disabled>Print / Save as PDF</button>
+        <button class="btn secondary-dark" id="excelBtn" type="button" disabled>Download Excel</button>
         <button class="btn Clear" id="clearBtn" type="button">Clear</button>
       </div>
-      <p class="hint">Allocation order is random. Students from different years will never share a room.</p>
+      <div id="validationBox" class="msg" style="display:none;"></div>
+      <p class="hint">Allocation order is random. Students from different years never share a room, unless you tick the option above and capacity runs short.</p>
     </div>
+  </div>
+
+  <div id="printArea">
+  <div class="print-only">
+    <h2>Chennai Institute of Technology - Hostel Allocation</h2>
+    <p id="printMeta"></p>
   </div>
 
   <!-- Results Card -->
@@ -61,6 +76,7 @@
 
   <!-- Unallocated Students Card -->
   <div class="card unallocated-card" id="unallocatedSection" style="margin-top:16px; display:none;"></div>
+  </div>
 
   <div class="footer">Made by solo creator</div>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>

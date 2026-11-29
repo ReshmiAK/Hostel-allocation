@@ -11,6 +11,9 @@ A browser-based tool for hostel offices to allocate students to rooms and cots f
 - Students from different years never share a room.
 - Results table with hostel, roll number, name, room type, room number, cot number and year, colour-coded per room and per year.
 - A separate table lists any students left unallocated when capacity runs out.
+- Input validation with clear on-page messages: duplicate roll numbers, missing names or years, missing Excel columns, and invalid room counts are caught before allocating.
+- Optional "fill empty cots" mode for when capacity is short (rooms with mixed years are flagged).
+- **Print / Save as PDF** and **Download Excel** (Allocation, Summary and Unallocated sheets).
 
 ## Getting started
 
@@ -31,8 +34,10 @@ No installation or build step is needed.
    - For each room type, enter the number of rooms and persons per room. The total capacity is calculated automatically.
 2. **Student details**
    - Click the file input and choose your `.xlsx` file (see the format below).
-3. Click **Allocate & Print Result**. The allocation appears in the table below, with any unallocated students listed separately.
-4. Click **Clear** to remove the current results.
+3. Optionally tick **fill empty cots** (see below), then click **Allocate**. If anything in the hostel setup or the Excel file is invalid, a list of problems is shown and nothing is allocated until they are fixed.
+4. The allocation appears in the table below, with any unallocated students listed separately.
+5. Use **Print / Save as PDF** for a clean printout (choose "Save as PDF" as the printer to get a file), or **Download Excel** for a workbook.
+6. Click **Clear** to remove the current results.
 
 ## Excel file format
 
@@ -59,6 +64,19 @@ Example:
 2. Hostels and room types are processed in the order you entered them.
 3. Each room is filled with students of a single year. When a year runs out, the next year starts in the following room.
 4. Any students who do not fit are shown in the unallocated table.
+
+**Fill empty cots (optional, off by default).** A year's last group often leaves a room partly empty. If capacity is short and this option is ticked, students who would otherwise be unallocated take those empty cots. The rooms that end up with more than one year are tagged **mixed** in the results and counted in the status line. Leave it off to keep strict year separation.
+
+## Validation
+
+Allocation is blocked, with a list of the problems, when:
+
+- a roll number, name or year is missing, or a roll number appears twice;
+- a required column (Roll No, Student Name, Year) is missing from the Excel file;
+- there are no hostels, a hostel has no room types, or two hostels share a name;
+- rooms or persons per room is blank, zero, negative or not a whole number.
+
+Blank Excel rows are skipped. Years outside 1-4 and ignored blank room-type rows give a warning but do not block allocation.
 
 ## Project structure
 

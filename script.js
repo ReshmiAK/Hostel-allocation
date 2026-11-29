@@ -14,40 +14,119 @@ function escapeHtml(str) {
   return (str + "").replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
+const fileMsgEl = document.getElementById('fileMsg');
+const validationBox = document.getElementById('validationBox');
+const printBtn = document.getElementById('printBtn');
+const excelBtn = document.getElementById('excelBtn');
+const fillGapsInput = document.getElementById('fillGaps');
+
+let lastResult = null; // last allocation, used by Print / Excel export
+
+// ========= SMALL HELPERS =========
+function setMsg(el, html, kind) {
+  el.innerHTML = html;
+  el.className = html ? `msg msg-${kind}` : 'msg';
+  el.style.display = html ? 'block' : 'none';
+}
+
+function issueList(items, max = 15) {
+  const shown = items.slice(0, max).map(i => `<li>${escapeHtml(i)}</li>`).join('');
+  const more = items.length > max ? `<li>…and ${items.length - max} more</li>` : '';
+  return `<ul>${shown}${more}</ul>`;
+}
+
+// Safe CSS class fragment for a year value
+function yrClass(year) {
+  return String(year).replace(/[^\w-]/g, '_');
+}
+
+function norm(s) {
+  return String(s).toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
 // ========= FILE UPLOAD =========
 studentFileInput.addEventListener('change', handleFile, false);
 
+const COLUMN_ALIASES = {
+  rollNo: ['roll no', 'rollno', 'roll number', 'rollnumber', 'roll'],
+  name: ['student name', 'studentname', 'name', 'student'],
+  year: ['year', 'yr', 'year of study', 'yearofstudy', 'study year']
+};
+
+function findColumn(keys, aliases) {
+  return keys.find(k => aliases.includes(norm(k)));
+}
+
 function handleFile(event) {
   const file = event.target.files[0];
+  studentsData = [];
+  resetResults();
+  setMsg(fileMsgEl, '', '');
   if (!file) return;
+
+  if (typeof XLSX === 'undefined') {
+    setMsg(fileMsgEl, 'The Excel reader library could not be loaded. Check your internet connection and reload the page.', 'error');
+    return;
+  }
+
   const reader = new FileReader();
+  reader.onerror = () => setMsg(fileMsgEl, 'Could not read the file. Please try again.', 'error');
 
   reader.onload = function (e) {
-    const data = new Uint8Array(e.target.result);
-    const workbook = XLSX.read(data, { type: 'array' });
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
-    const json = XLSX.utils.sheet_to_json(sheet);
+    let json;
+    try {
+      const workbook = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      json = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+    } catch (err) {
+      setMsg(fileMsgEl, 'This file could not be read. Make sure it is a valid .xlsx workbook.', 'error');
+      return;
+    }
 
-    // Flexible column matching - case insensitive
-    studentsData = json.map(row => {
-      const yearKey = Object.keys(row).find(k =>
-        ['year', 'yr', 'year of study', 'yearofstudy', 'study year'].includes(k.toLowerCase().trim())
-      );
-      const rollKey = Object.keys(row).find(k =>
-        ['roll no', 'rollno', 'roll number', 'rollnumber', 'roll'].includes(k.toLowerCase().trim())
-      );
-      const nameKey = Object.keys(row).find(k =>
-        ['student name', 'studentname', 'name', 'student'].includes(k.toLowerCase().trim())
-      );
-      return {
-        rollNo: rollKey ? String(row[rollKey]) : "",
-        name: nameKey ? String(row[nameKey]) : "",
-        year: yearKey ? String(row[yearKey]).trim() : ""
+    if (json.length === 0) {
+      setMsg(fileMsgEl, 'The first sheet has no student rows. The first row must be a header row.', 'error');
+      return;
+    }
+
+    const keys = Object.keys(json[0]);
+    const rollKey = findColumn(keys, COLUMN_ALIASES.rollNo);
+    const nameKey = findColumn(keys, COLUMN_ALIASES.name);
+    const yearKey = findColumn(keys, COLUMN_ALIASES.year);
+
+    const missingCols = [];
+    if (!rollKey) missingCols.push('Roll No');
+    if (!nameKey) missingCols.push('Student Name');
+    if (!yearKey) missingCols.push('Year');
+    if (missingCols.length) {
+      setMsg(fileMsgEl, `Missing column(s): <b>${missingCols.join(', ')}</b>. Found: ${escapeHtml(keys.join(', ') || 'none')}.`, 'error');
+      return;
+    }
+
+    let blankRows = 0;
+    json.forEach((row, i) => {
+      const s = {
+        excelRow: i + 2, // row 1 is the header
+        rollNo: String(row[rollKey]).trim(),
+        name: String(row[nameKey]).trim(),
+        year: String(row[yearKey]).trim()
       };
+      if (!s.rollNo && !s.name && !s.year) { blankRows++; return; }
+      studentsData.push(s);
     });
 
-    const yearSample = studentsData.slice(0, 3).map(s => s.name + " -> year=\"" + s.year + "\"").join("\n");
-    alert("Loaded " + studentsData.length + " students!\n\nYear sample:\n" + yearSample + "\n\n(If year is blank, rename the column to: Year)");
+    const { errors, warnings } = validateStudents(studentsData);
+    let html = `Loaded <b>${studentsData.length}</b> students`;
+    if (blankRows) html += ` (${blankRows} blank row${blankRows > 1 ? 's' : ''} skipped)`;
+    html += '.';
+    if (errors.length) {
+      html += ` <b>${errors.length}</b> problem${errors.length > 1 ? 's' : ''} must be fixed in the Excel file before allocating:` + issueList(errors);
+      setMsg(fileMsgEl, html, 'error');
+    } else if (warnings.length) {
+      html += ' Please check:' + issueList(warnings);
+      setMsg(fileMsgEl, html, 'warn');
+    } else {
+      setMsg(fileMsgEl, html, 'ok');
+    }
   };
 
   reader.readAsArrayBuffer(file);
@@ -177,118 +256,217 @@ function generateHostelFields() {
 genHostelsBtn.addEventListener('click', generateHostelFields);
 generateHostelFields(); // init
 
-clearBtn.addEventListener('click', () => {
-  statusEl.innerHTML = '';
-  document.getElementById('resultsTbody').innerHTML = '';
-  // Also clear the unallocated section
-  const unallocSection = document.getElementById('unallocatedSection');
-  if (unallocSection) unallocSection.innerHTML = '';
-});
+// ========= VALIDATION =========
+function validateStudents(students) {
+  const errors = [];
+  const warnings = [];
+  const seenRoll = new Map(); // normalised roll no -> first Excel row
 
-// ========= ALLOCATION =========
-allocateBtn.addEventListener('click', () => {
-  statusEl.innerHTML = '';
+  students.forEach(s => {
+    if (!s.rollNo) errors.push(`Row ${s.excelRow}: Roll No is missing`);
+    if (!s.name) errors.push(`Row ${s.excelRow}: Student Name is missing`);
+    if (!s.year) errors.push(`Row ${s.excelRow}: Year is missing`);
 
-  if (studentsData.length === 0) {
-    alert("⚠️ Please upload a student Excel file first!");
-    return;
+    if (s.rollNo) {
+      const key = s.rollNo.toLowerCase();
+      if (seenRoll.has(key)) {
+        errors.push(`Row ${s.excelRow}: Roll No ${s.rollNo} is duplicated (first seen in row ${seenRoll.get(key)})`);
+      } else {
+        seenRoll.set(key, s.excelRow);
+      }
+    }
+
+    if (s.year && !/^[1-4]$/.test(s.year)) {
+      warnings.push(`Row ${s.excelRow}: Year "${s.year}" is not 1-4 (the student will still be allocated)`);
+    }
+  });
+
+  return { errors, warnings };
+}
+
+// Reads the hostel form. Returns { slots, errors, warnings }.
+function readAndValidateHostels() {
+  const errors = [];
+  const warnings = [];
+  const slots = [];
+  const blocks = [...hostelsWrap.querySelectorAll('.row.card')];
+
+  if (blocks.length === 0) {
+    errors.push('Add at least one hostel (enter the number of hostels and click "Generate fields").');
+    return { slots, errors, warnings };
   }
 
-  // ---- Build hostel room slots ----
-  const hostels = [];
-  [...hostelsWrap.querySelectorAll('.row.card')].forEach((hostelRow, hIndex) => {
-    const nameInput = hostelRow.querySelector('input[type="text"]');
-    const hostelName = (nameInput.value || '').trim() || `Hostel ${hIndex + 1}`;
+  const usedNames = new Map();
 
-    const roomTypeRows = hostelRow.querySelectorAll('.room-type-row');
-    roomTypeRows.forEach((rtRow, rtIndex) => {
+  blocks.forEach((block, hIndex) => {
+    const nameInput = block.querySelector('input[type="text"]');
+    const hostelName = (nameInput.value || '').trim() || `Hostel ${hIndex + 1}`;
+    const label = `Hostel ${hIndex + 1} (${hostelName})`;
+
+    const key = hostelName.toLowerCase();
+    if (usedNames.has(key)) {
+      errors.push(`${label}: the name is already used by Hostel ${usedNames.get(key)}. Use a different name.`);
+    } else {
+      usedNames.set(key, hIndex + 1);
+    }
+
+    const rtRows = [...block.querySelectorAll('.room-type-row')];
+    if (rtRows.length === 0) {
+      errors.push(`${label}: no room types yet. Enter the number of room types and click "Generate Types".`);
+      return;
+    }
+
+    let usable = 0;
+    rtRows.forEach((rtRow, rtIndex) => {
       const inputs = rtRow.querySelectorAll('input');
-      const rooms = parseInt(inputs[0].value || '0', 10);
-      const ppr = parseInt(inputs[1].value || '0', 10);
-      if (rooms > 0 && ppr > 0) {
-        hostels.push({ hostel: hostelName, type: `${rtIndex + 1}`, rooms, ppr });
+      const roomsRaw = inputs[0].value.trim();
+      const pprRaw = inputs[1].value.trim();
+      const where = `${label}, room type ${rtIndex + 1}`;
+
+      if (roomsRaw === '' && pprRaw === '') {
+        warnings.push(`${where}: left blank, so it is ignored`);
+        return;
       }
+
+      const rooms = Number(roomsRaw);
+      const ppr = Number(pprRaw);
+      let ok = true;
+      if (roomsRaw === '' || !Number.isInteger(rooms) || rooms < 1) {
+        errors.push(`${where}: "No. of rooms" must be a whole number of at least 1`);
+        ok = false;
+      }
+      if (pprRaw === '' || !Number.isInteger(ppr) || ppr < 1) {
+        errors.push(`${where}: "Persons/room" must be a whole number of at least 1`);
+        ok = false;
+      }
+      if (ok) {
+        slots.push({ hostel: hostelName, type: `${rtIndex + 1}`, rooms, ppr });
+        usable++;
+      }
+    });
+
+    if (usable === 0 && !errors.some(e => e.startsWith(label))) {
+      errors.push(`${label}: no room type has rooms and persons/room filled in`);
+    }
+  });
+
+  return { slots, errors, warnings };
+}
+
+function hideValidation() {
+  setMsg(validationBox, '', '');
+}
+
+// ========= RESET / CLEAR =========
+function setExportEnabled(on) {
+  printBtn.disabled = !on;
+  excelBtn.disabled = !on;
+}
+
+function resetResults() {
+  statusEl.innerHTML = '';
+  document.getElementById('resultsTbody').innerHTML = '';
+  const unallocSection = document.getElementById('unallocatedSection');
+  unallocSection.innerHTML = '';
+  unallocSection.style.display = 'none';
+  hideValidation();
+  lastResult = null;
+  setExportEnabled(false);
+}
+
+clearBtn.addEventListener('click', resetResults);
+
+// ========= ALLOCATION =========
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// slots: [{hostel, type, rooms, ppr}], students: [{rollNo, name, year}]
+// Phase 1 keeps every room to a single year.
+// Phase 2 (only if fillGaps): students still unplaced take empty cots in partly
+// filled rooms, which makes those rooms "mixed".
+function allocateStudents(slots, students, fillGaps) {
+  const groups = {};
+  students.forEach(s => { (groups[s.year] = groups[s.year] || []).push(s); });
+  Object.keys(groups).forEach(y => shuffle(groups[y]));
+
+  let yearKeys = Object.keys(groups).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  let yearIndex = 0;
+  const rooms = [];
+
+  for (const h of slots) {
+    for (let n = 1; n <= h.rooms; n++) {
+      const room = { hostel: h.hostel, type: h.type, roomNumber: n, ppr: h.ppr, occupants: [], mixed: false };
+      rooms.push(room);
+      if (yearKeys.length === 0) continue;
+
+      yearIndex %= yearKeys.length;
+      const y = yearKeys[yearIndex];
+      const list = groups[y];
+      while (room.occupants.length < h.ppr && list.length > 0) {
+        room.occupants.push(list.shift());
+      }
+
+      if (list.length === 0) {
+        delete groups[y];
+        yearKeys = yearKeys.filter(k => k !== y); // next year slides into this index
+      } else {
+        yearIndex++;
+      }
+    }
+  }
+
+  let leftover = yearKeys.flatMap(y => groups[y]);
+
+  if (fillGaps && leftover.length > 0) {
+    for (const room of rooms) {
+      while (leftover.length > 0 && room.occupants.length > 0 && room.occupants.length < room.ppr) {
+        room.occupants.push(leftover.shift());
+      }
+      room.mixed = new Set(room.occupants.map(o => o.year)).size > 1;
+    }
+  }
+
+  const rows = [];
+  rooms.forEach(room => {
+    room.occupants.forEach((s, i) => {
+      rows.push({
+        hostel: room.hostel, type: room.type, roomNumber: room.roomNumber, cotNo: i + 1,
+        rollNo: s.rollNo, name: s.name, year: s.year, mixed: room.mixed
+      });
     });
   });
 
-  const capacity = hostels.reduce((sum, h) => sum + h.rooms * h.ppr, 0);
+  const capacity = slots.reduce((sum, h) => sum + h.rooms * h.ppr, 0);
+  return {
+    rows,
+    rooms,
+    unallocated: leftover,
+    capacity,
+    studentCount: students.length,
+    mixedRooms: rooms.filter(r => r.mixed).length
+  };
+}
 
-  // ---- Group & shuffle students by year ----
-  const groups = {};
-  studentsData.forEach(s => {
-    const yr = String(s.year);
-    if (!groups[yr]) groups[yr] = [];
-    groups[yr].push(s);
-  });
+function renderResult(result) {
+  const { rows, unallocated, capacity, studentCount, mixedRooms } = result;
 
-  // Shuffle within each year
-  Object.keys(groups).forEach(y => {
-    groups[y] = groups[y].sort(() => Math.random() - 0.5);
-  });
-
-  // ---- Allocate: SAME YEAR per room ----
-  // Strategy: iterate over each room slot; pick a year that still has students;
-  // fill the room completely with that year's students (or as many as remain for that year).
-  // Never mix years in the same room.
-
-  let rows = [];
-  let yearKeys = Object.keys(groups);
-  let yearIndex = 0; // round-robin through years for variety
-
-  for (const h of hostels) {
-    for (let room = 1; room <= h.rooms; room++) {
-      if (yearKeys.length === 0) break;
-
-      // Pick the current year (round-robin)
-      yearIndex = yearIndex % yearKeys.length;
-      const currentYear = yearKeys[yearIndex];
-      const yearStudents = groups[currentYear];
-
-      // Fill this room with ONLY students from currentYear
-      for (let seat = 1; seat <= h.ppr; seat++) {
-        if (yearStudents.length === 0) break; // room may have empty cots if year exhausted
-        const student = yearStudents.shift();
-        rows.push({
-          hostel: h.hostel,
-          rollNo: student.rollNo,
-          name: student.name,
-          type: h.type,
-          roomNumber: room,
-          cotNo: seat,
-          year: student.year
-        });
-      }
-
-      // If year is exhausted, remove it and don't advance yearIndex (next year takes this index)
-      if (groups[currentYear].length === 0) {
-        delete groups[currentYear];
-        yearKeys = Object.keys(groups);
-        // Don't increment yearIndex — the deleted slot shifts everything
-      } else {
-        yearIndex++; // move to next year for next room
-      }
-    }
-    if (yearKeys.length === 0) break;
-  }
-
-  // ---- Collect unallocated students ----
-  // Any students remaining in groups were not placed
-  const unallocated = [];
-  Object.values(groups).forEach(arr => arr.forEach(s => unallocated.push(s)));
-
-  // ---- Status message ----
   let msg = '';
-  if (studentsData.length === 0) {
-    msg = '<div>No students to allocate.</div>';
-  } else if (unallocated.length > 0) {
-    msg = `<div>⚠️ <b>${unallocated.length}</b> student(s) could not be allocated. Capacity = ${capacity}, Students = ${studentsData.length}</div>`;
+  if (unallocated.length > 0) {
+    msg = `⚠️ <b>${unallocated.length}</b> student(s) could not be allocated. Capacity = ${capacity}, Students = ${studentCount}`;
   } else {
-    msg = `<div>✅ All ${studentsData.length} students allocated. Capacity = ${capacity}</div>`;
+    msg = `✅ All ${studentCount} students allocated. Capacity = ${capacity}, Vacant cots = ${capacity - rows.length}`;
   }
-  statusEl.innerHTML = msg;
+  if (mixedRooms > 0) {
+    msg += `<br>ℹ️ ${mixedRooms} room(s) contain students from more than one year (marked "mixed").`;
+  }
+  statusEl.innerHTML = `<div>${msg}</div>`;
 
-  // ---- Render allocated table ----
-  let tbody = document.getElementById('resultsTbody');
+  const tbody = document.getElementById('resultsTbody');
   tbody.innerHTML = '';
 
   let colorToggle = true;
@@ -296,15 +474,14 @@ allocateBtn.addEventListener('click', () => {
   rows.forEach(r => {
     const tr = document.createElement('tr');
     const roomKey = `${r.hostel}-${r.type}-${r.roomNumber}`;
-
     if (roomKey !== lastRoomKey) {
       colorToggle = !colorToggle;
       lastRoomKey = roomKey;
     }
-
     const baseClass = colorToggle ? 'room-color-1' : 'room-color-2';
-    tr.className = `${baseClass} year-${r.year}`;
+    tr.className = `${baseClass} year-${yrClass(r.year)}`;
 
+    const mixedTag = r.mixed ? ' <span class="mixed-tag" title="This room has students from more than one year">mixed</span>' : '';
     tr.innerHTML = `
       <td>${escapeHtml(r.hostel)}</td>
       <td>${escapeHtml(r.rollNo)}</td>
@@ -312,16 +489,14 @@ allocateBtn.addEventListener('click', () => {
       <td>${escapeHtml(r.type)}</td>
       <td>${r.roomNumber}</td>
       <td>${r.cotNo}</td>
-      <td><span class="year-badge badge-yr-${escapeHtml(r.year)}">Year ${escapeHtml(r.year)}</span></td>
+      <td><span class="year-badge badge-yr-${yrClass(r.year)}">Year ${escapeHtml(r.year)}</span>${mixedTag}</td>
     `;
-
     tbody.appendChild(tr);
   });
 
-  // ---- Render unallocated section ----
   const unallocSection = document.getElementById('unallocatedSection');
   if (unallocated.length > 0) {
-    let html = `
+    unallocSection.innerHTML = `
       <div class="unalloc-header">
         <span class="unalloc-icon">⚠️</span>
         <span>Unallocated Students <span class="unalloc-count">${unallocated.length}</span></span>
@@ -329,29 +504,101 @@ allocateBtn.addEventListener('click', () => {
       <p class="unalloc-reason">These students could not be assigned a room due to insufficient hostel capacity.</p>
       <table class="unalloc-table">
         <thead>
-          <tr>
-            <th>#</th>
-            <th>Roll No</th>
-            <th>Student Name</th>
-            <th>Year</th>
-          </tr>
+          <tr><th>#</th><th>Roll No</th><th>Student Name</th><th>Year</th></tr>
         </thead>
         <tbody>
           ${unallocated.map((s, i) => `
-            <tr class="year-${escapeHtml(String(s.year))}">
+            <tr class="year-${yrClass(s.year)}">
               <td>${i + 1}</td>
               <td>${escapeHtml(s.rollNo)}</td>
               <td>${escapeHtml(s.name)}</td>
-              <td><span class="year-badge badge-yr-${escapeHtml(String(s.year))}">Year ${escapeHtml(String(s.year))}</span></td>
+              <td><span class="year-badge badge-yr-${yrClass(s.year)}">Year ${escapeHtml(s.year)}</span></td>
             </tr>
           `).join('')}
         </tbody>
       </table>
     `;
-    unallocSection.innerHTML = html;
     unallocSection.style.display = 'block';
   } else {
     unallocSection.innerHTML = '';
     unallocSection.style.display = 'none';
   }
+}
+
+allocateBtn.addEventListener('click', () => {
+  resetResults();
+
+  if (studentsData.length === 0) {
+    setMsg(validationBox, 'Please upload a student Excel file first.', 'error');
+    return;
+  }
+
+  const studentCheck = validateStudents(studentsData);
+  const hostelCheck = readAndValidateHostels();
+  const errors = [...hostelCheck.errors, ...studentCheck.errors];
+  const warnings = [...hostelCheck.warnings, ...studentCheck.warnings];
+
+  if (errors.length > 0) {
+    setMsg(validationBox, `<b>Please fix ${errors.length} problem${errors.length > 1 ? 's' : ''} before allocating:</b>` + issueList(errors), 'error');
+    return;
+  }
+
+  lastResult = allocateStudents(hostelCheck.slots, studentsData, fillGapsInput.checked);
+  renderResult(lastResult);
+  setExportEnabled(true);
+
+  if (warnings.length > 0) {
+    setMsg(validationBox, '<b>Allocated, but please note:</b>' + issueList(warnings), 'warn');
+  }
+});
+
+// ========= EXPORT / PRINT =========
+printBtn.addEventListener('click', () => {
+  if (!lastResult) return;
+  document.getElementById('printMeta').textContent = `Generated on ${new Date().toLocaleString()}`;
+  window.print();
+});
+
+excelBtn.addEventListener('click', () => {
+  if (!lastResult) return;
+  if (typeof XLSX === 'undefined') {
+    setMsg(validationBox, 'The Excel library could not be loaded, so the file cannot be created. Check your internet connection and reload the page.', 'error');
+    return;
+  }
+
+  const { rows, rooms, unallocated } = lastResult;
+  const wb = XLSX.utils.book_new();
+
+  const allocationSheet = XLSX.utils.aoa_to_sheet([
+    ['Hostel Name', 'Roll No', 'Student Name', 'Room Type', 'Room Number', 'Cot Number', 'Year', 'Mixed Room'],
+    ...rows.map(r => [r.hostel, r.rollNo, r.name, r.type, r.roomNumber, r.cotNo, r.year, r.mixed ? 'Yes' : ''])
+  ]);
+  allocationSheet['!cols'] = [{ wch: 18 }, { wch: 14 }, { wch: 28 }, { wch: 10 }, { wch: 13 }, { wch: 11 }, { wch: 8 }, { wch: 11 }];
+  XLSX.utils.book_append_sheet(wb, allocationSheet, 'Allocation');
+
+  // Per-hostel summary
+  const summary = new Map();
+  rooms.forEach(room => {
+    const s = summary.get(room.hostel) || { capacity: 0, allocated: 0 };
+    s.capacity += room.ppr;
+    s.allocated += room.occupants.length;
+    summary.set(room.hostel, s);
+  });
+  const summarySheet = XLSX.utils.aoa_to_sheet([
+    ['Hostel Name', 'Capacity', 'Allocated', 'Vacant'],
+    ...[...summary].map(([name, s]) => [name, s.capacity, s.allocated, s.capacity - s.allocated])
+  ]);
+  summarySheet['!cols'] = [{ wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 10 }];
+  XLSX.utils.book_append_sheet(wb, summarySheet, 'Summary');
+
+  if (unallocated.length > 0) {
+    const unallocSheet = XLSX.utils.aoa_to_sheet([
+      ['Roll No', 'Student Name', 'Year'],
+      ...unallocated.map(s => [s.rollNo, s.name, s.year])
+    ]);
+    unallocSheet['!cols'] = [{ wch: 14 }, { wch: 28 }, { wch: 8 }];
+    XLSX.utils.book_append_sheet(wb, unallocSheet, 'Unallocated');
+  }
+
+  XLSX.writeFile(wb, 'hostel_allocation.xlsx');
 });
