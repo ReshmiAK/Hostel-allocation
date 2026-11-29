@@ -176,8 +176,8 @@ function makeHostelRow(index, data = { name: '', types: 0 }) {
         <label>No. of Room Types</label>
         <input type="number" min="0" placeholder="e.g., 3" value="${data.types}" />
       </div>
-      <button class="genTypesBtn">Generate Types</button>
-      <button class="remove" title="Remove hostel">×</button>
+      <button type="button" class="btn secondary genTypesBtn">Generate Types</button>
+      <button type="button" class="btn Clear remove" title="Remove hostel">×</button>
     </div>
     <div class="room-types"></div>
   `;
